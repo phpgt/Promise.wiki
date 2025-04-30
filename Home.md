@@ -41,4 +41,6 @@ $exampleRemoteApi->getCustomerById(105)
 
 ***
 
+A Promise is controlled by its Deferred counterpart - learn about [[Deferred and Promise objects]] in the next page.
+
 [mdn-promise]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
