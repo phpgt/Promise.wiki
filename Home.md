@@ -8,7 +8,8 @@ In this library, that background work is encapsulated by the `Deferred` class, w
 
 This implementation follows the [[Web API's Promise specification](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise)][mdn-promise] in terms of syntax and expected behaviour — using `then`, `catch`, and `finally` — but is tailored to work natively in PHP.
 
-> **Note:** While the API is compatible with Promises/A+, this library differs in one important way: instead of returning a new Promise with each `then`, `catch`, or `finally` call, it maintains and returns the _same instance_ throughout the chain. This design keeps memory usage lower, avoids deep call stacks, and results in simpler, more predictable code — especially helpful in procedural environments like PHP.
+> [!NOTE]
+> While the API is compatible with Promises/A+, this library differs in one important way: instead of returning a new Promise with each `then`, `catch`, or `finally` call, it maintains and returns the _same instance_ throughout the chain. This design keeps memory usage lower, avoids deep call stacks, and results in simpler, more predictable code — especially helpful in procedural environments like PHP.
 
 ---
 
