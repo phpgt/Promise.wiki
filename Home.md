@@ -1,105 +1,111 @@
-In computer science, a `Promise` is a mechanism that provides a simple and direct relationship between procedural code and asynchronous callbacks. Functions within procedural languages, like plain old PHP, have two ways they can affect your program's flow: either by returning values or throwing exceptions.
+## Introduction
 
-When working with functions that execute asynchronously, we can't return values because they might not be ready yet, and we can't throw exceptions because that's a procedural concept (where should we catch them?). That's where promises come in: instead of returning a value or throwing an exception, your functions can return a `Promise`, which is an object that can be _fulfilled_ with a value, or _rejected_ with an exception, but not necessarily at the point that they are returned.
+In computer science, a `Promise` is a construct that bridges the gap between procedural code and asynchronous execution. In procedural languages like PHP, functions influence program flow by either returning a value or throwing an exception, but when dealing with asynchronous operations, we can't return a value (because it isn't ready yet), and we can't throw an exception (because there's no clear place to catch it).
 
-With this concept, the actual work that calculates or loads the value required by your code can be _deferred_ to a task that executes asynchronously. Behind the scenes of `GT\Promise` is a `Deferred` class that is used for exactly this.
+This is where Promises come in. Instead of returning a value or throwing an exception, an asynchronous function returns a `Promise`: an object that will eventually be _settled_ by _fulfilling_ with a value or _rejecting_ with an error — but not immediately.
 
-There are many implementations of the concept of a `Promise`. This library aims to be compatible with the [Web API's Promise implementation][mdn-promise], providing a `then`, `catch` and `finally` mechanism that behave the same as when working with promises in the web browser.
+In this library, that background work is encapsulated by the `Deferred` class, which allows execution to be deferred while still exposing a `Promise` object that can be resolved or rejected later.
 
-Example usage
--------------
+This implementation follows the [[Web API's Promise specification](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise)][mdn-promise] in terms of syntax and expected behaviour — using `then`, `catch`, and `finally` — but is tailored to work natively in PHP.
 
-The following is an example of the syntax provided by this library.
+> **Note:** While the API is compatible with Promises/A+, this library differs in one important way: instead of returning a new Promise with each `then`, `catch`, or `finally` call, it maintains and returns the _same instance_ throughout the chain. This design keeps memory usage lower, avoids deep call stacks, and results in simpler, more predictable code — especially helpful in procedural environments like PHP.
+
+---
+
+## Example Usage
+
+A basic usage example:
 
 ```php
-// A simple operation with just a single "then":
 $exampleSlowFileReader->read()
 ->then(function(string $contents) {
-        echo "Contents of file: $contents", PHP_EOL;
-});
-
-// A more complex example, showing how promises can be chained together:
-$exampleRemoteApi->getCustomerById(105)
-->then(function(Customer $customer) {
-        return $customer->loadLatestOrders(new DateTime("-5 weeks"));
-})
-->then(function(CustomerOrderList $orders) {
-        echo "Customer {$orders->getCustomer()->getName()} ",
-        "has made {count($orders)} in the last 5 weeks!", PHP_EOL;
-})
-->catch(function(Throwable $reason) {
-        echo "There was an error loading the customer's details: $reason", PHP_EOL;
-})
-->finally(function() use($exampleRemoteApi) {
-        $exampleRemoteApi->disconnect();
+	echo "Contents of file: $contents", PHP_EOL;
 });
 ```
 
-`Deferred` and `Promise` objects
---------------------------------
+A more advanced example demonstrating chaining:
 
-This repository splits the responsibility of the asynchronous task's processing and the result of the task completion into the `Deferred` and `Promise` classes respectively.
+```php
+$exampleRemoteApi->getCustomerById(105)
+->then(function(Customer $customer) {
+	return $customer->loadLatestOrders(new DateTime("-5 weeks"));
+})
+->then(function(CustomerOrderList $orders) {
+	echo "Customer {$orders->getCustomer()->getName()} ",
+	     "has made ", count($orders), " orders in the last 5 weeks!", PHP_EOL;
+})
+->catch(function(Throwable $reason) {
+	echo "Error loading customer data: $reason", PHP_EOL;
+})
+->finally(function() use($exampleRemoteApi) {
+	$exampleRemoteApi->disconnect();
+});
+```
 
-A `Deferred` object is assigned one or more "process" callbacks, which will be called in order to execute the deferred task.
+---
 
-A `Promise` is created by the `Deferred` upon construction, which is used to represent the result of the deferred task's completion.
+## `Deferred` and `Promise` Objects
 
-To make a class work with promises, it needs at least two functions: one public function that constructs the Deferred object and returns the Promise, and one function that is assigned as the Deferred's process function.
+This library separates responsibility between `Deferred` and `Promise` objects:
 
-See the example code layout below:
+- The `Deferred` handles how and when a task runs.
+- The `Promise` represents the result of that task and is returned immediately.
+
+To integrate this model into a class:
 
 ```php
 class Example {
-// The class must keep a reference to its own Deferred object, as this will be
-// referenced when the work completes in order to resolve its Promise.
-        private Deferred $deferred;
+	private Deferred $deferred;
 
-// This public function will return a Promise representing the task's outcome.
-        public function doTheTask():PromiseInterface {
-// The Deferred is constructed with the process function as its only parameter.
-                $this->deferred = new Deferred(fn() => $this->processFunction());
-// The function returns the Deferred's promise.
-                return $this->deferred->getPromise();
-        }
+	public function doTheTask():Promise {
+		$this->deferred = new Deferred(fn() => $this->processFunction());
+		return $this->deferred->getPromise();
+	}
 
-// The process function will do one small piece of work each time it's called
-// until the task is complete, at which point it will resolve the Deferred with
-// the final value (from wherever it's calculated).
-        private function processFunction():void {
-                if($this->isThereMoreWorkToDo()) {
-                        $this->doMoreWork();
-                }
-                else {
-                        $this->deferred->resolve($this->getFinalValue());
-                }
-        }
+	private function processFunction():void {
+		if($this->isThereMoreWorkToDo()) {
+			$this->doMoreWork();
+		}
+		else {
+			$this->deferred->resolve($this->getFinalValue());
+		}
+	}
 
-        private function isThereMoreWorkToDo():bool { /* ... */ }
-        private function doMoreWork():void { /* ... */ }
-        private function getFinalValue() { /* ... */ }
+	private function isThereMoreWorkToDo():bool { /* ... */ }
+	private function doMoreWork():void { /* ... */ }
+	private function getFinalValue() { /* ... */ }
 }
 ```
 
-The simplest representation of how the above Example class would be integrated is as follows:
+This can then be consumed like this:
 
 ```php
 $example = new Example();
 $example->doTheTask()
 ->then(function($finalValue) {
-        echo "Final value: ", $finalValue;
+	echo "Final value: ", $finalValue;
 });
 ```
 
-The end result is the ability to call the public function, without needing to know anything about Promise/Deferred implementation.
+The caller doesn’t need to know anything about `Deferred` or `Promise`; it just uses a public method that returns a `PromiseInterface`.
 
-Important: PHP is still a fully procedural language, so without an external loop being used to call the deferred process, the promise will never fulfil or reject.
+---
 
-Event loop
-----------
+## Event Loop
 
-In order for this Promise library to be useful, some code has got to act as an event loop to call the deferred processes. This could be a simple while loop, but for real world tasks a more comprehensive loop system should be used.
+PHP is a procedural language — it won’t call your `Deferred`'s processing function automatically. For your promises to resolve, you’ll need an event loop to run the pending processes.
 
-The implementation of a Promise-based architecture is complex enough on its own, so the responsibility of an event loop library is maintained separately in [PHP.Gt/Async][gt-async].
+This could be a simple loop like:
 
-[mdn-promise]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
+```php
+while($runner->hasPendingTasks()) {
+	$runner->tick();
+}
+```
+
+For production use, consider using a solution built for looping PHP. [PHP.GT/async][gt-async] is the complementary library for handling asynchronous looping, which is built to coordinate these tasks efficiently in real-world PHP environments.
+
+---
+
+[mdn-promise]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise  
 [gt-async]: https://www.php.gt/async
