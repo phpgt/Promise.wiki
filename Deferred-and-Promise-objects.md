@@ -40,3 +40,7 @@ $example->doTheTask()
 ```
 
 The caller doesn’t need to know anything about `Deferred` or `Promise`; it just uses a public method that returns a `PromiseInterface`.
+
+***
+
+Multiple `then`, `catch`, and `finally` functions can be chained together. Learn about how this works in [[chained promises]].
