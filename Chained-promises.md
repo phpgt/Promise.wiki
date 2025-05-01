@@ -67,5 +67,9 @@ Two features are shown in this example: 1) only the correct matching function in
 
 Note that there isn't any benefit to using promises in the above example, because none of the code executes asynchronously, but the concept of promise chaining is easily explained when working with static values like this.
 
+***
+
+Working with promises is only useful when done asynchronously, and to do that requires an [[async event loop]].
+
 [fetch]: https://www.php.gt/fetch
 [fetch-mdn]: https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#examples
