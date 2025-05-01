@@ -12,7 +12,7 @@ For production use, consider using a solution built for looping PHP. [PHP.GT/asy
 
 To set up an example loop using PHP.GT/async, create a new Timer...
 
-```
+```php
 use Gt\Async\PeriodicTimer;
 
 $timer = new PeriodicTimer(0.1, true);
@@ -23,7 +23,7 @@ $timer->addCallback(function() {
 
 ...attach the Timer and your Deferred to the Loop...
 
-```
+```php
 use Gt\Async\Loop;
 
 $loop = new Loop();
@@ -36,9 +36,11 @@ $loop->addDeferredToTimer($deferred);
 
 ...and once everything is completed, you can run the loop, and everything will run asynchronously as the timer ticks:
 
-```
+```php
 $loop->run();
 ```
+
+***
 
 For a complex real-world codebase that heavily uses Async and Promises, please see [PHP.GT/Fetch][gt-fetch], a non-blocking HTTP client that replicates the web standard Fetch protocol in PHP.
 
