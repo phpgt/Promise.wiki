@@ -29,7 +29,7 @@ use Gt\Async\Loop;
 $loop = new Loop();
 $loop->addTimer($timer);
 
-/** @var Gt\Promise\Deferred $deferred This is the Deferred object you created. **/
+/** @var GT\Promise\Deferred $deferred This is the Deferred object you created. **/
 
 $loop->addDeferredToTimer($deferred);
 ```
