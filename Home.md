@@ -1,4 +1,4 @@
-In computer science, a `Promise` is a construct that bridges the gap between procedural code and asynchronous execution. In procedural languages like PHP, functions influence program flow by either returning a value or throwing an exception, but when dealing with asynchronous operations, we can't return a value (because it isn't ready yet), and we can't throw an exception (because there's no clear place to catch it).
+In computer science, a _Promise_ is a construct that bridges the gap between procedural code and asynchronous execution. In procedural languages like PHP, functions influence program flow by either returning a value or throwing an exception, but when dealing with asynchronous operations, we can't return a value (because it isn't ready yet), and we can't throw an exception (because there's no clear place to catch it).
 
 This is where Promises come in. Instead of returning a value or throwing an exception, an asynchronous function returns a `Promise`: an object that will eventually be _settled_ by _fulfilling_ with a value or _rejecting_ with an error — but not immediately.
 
@@ -9,38 +9,36 @@ This implementation follows the [Web API's Promise specification][mdn-promise] i
 > [!NOTE]
 > While the API is compatible with Promises/A+, this library differs in one important way: instead of returning a new Promise with each `then`, `catch`, or `finally` call, it maintains and returns the _same instance_ throughout the chain. This design keeps memory usage lower, avoids deep call stacks, and results in simpler, more predictable code — especially helpful in procedural environments like PHP.
 
-## Example Usage
+## Overview
 
-A basic usage example:
+- Exposes `PromiseInterface` with `then()`, `catch()`, `finally()`, and `getState()`.
+- Exposes `DeferredInterface` for managing asynchronous work and resolving the related promise.
+- Supports chaining by returning scalar values, `null`, or another `PromiseInterface` from callbacks.
+- Uses PHP parameter types to decide which chained callback should run.
+- Leaves scheduling to your own loop, or to a separate package such as [PHP.GT/Async][gt-async].
+
+> [!NOTE]
+> This package is fully usable on its own for implementing Promise-driven libraries. The examples in this guide are standalone PHP examples. Framework-specific usage in PHP.GT/WebEngine is documented separately in the WebEngine docs.
+
+## A tiny example
 
 ```php
-$exampleSlowFileReader->read()
-->then(function(string $contents) {
-	echo "Contents of file: $contents", PHP_EOL;
+use GT\Promise\Deferred;
+
+$deferred = new Deferred();
+$promise = $deferred->getPromise();
+
+$promise->then(function(string $message) {
+	echo $message, PHP_EOL;
 });
+
+$deferred->resolve("Task complete");
 ```
 
-A more advanced example demonstrating chaining:
+This example resolves immediately, so it does not need a loop yet. Real asynchronous work is usually spread across repeated process callbacks, which we will look at next.
 
-```php
-$exampleRemoteApi->getCustomerById(105)
-->then(function(Customer $customer) {
-	return $customer->loadLatestOrders(new DateTime("-5 weeks"));
-})
-->then(function(CustomerOrderList $orders) {
-	echo "Customer {$orders->getCustomer()->getName()} ",
-	     "has made ", count($orders), " orders in the last 5 weeks!", PHP_EOL;
-})
-->catch(function(Throwable $reason) {
-	echo "Error loading customer data: $reason", PHP_EOL;
-})
-->finally(function() use($exampleRemoteApi) {
-	$exampleRemoteApi->disconnect();
-});
-```
+---
 
-***
+Start with [[Getting started]] to install the package and build a minimal deferred task.
 
-A Promise is controlled by its Deferred counterpart - learn about [[Deferred and Promise objects]] in the next page.
-
-[mdn-promise]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
+[gt-async]: https://www.php.gt/async

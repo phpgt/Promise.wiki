@@ -1,48 +1,53 @@
-PHP is a procedural language — it won’t call your `Deferred`'s processing function automatically. For your promises to resolve, you’ll need an event loop to run the pending processes.
+This package does not provide an event loop. That part is left to the calling application.
 
-This could be a simple loop like:
+Without something repeatedly calling each deferred process callback, a pending promise will stay pending forever.
+
+## A minimal loop
+
+If we only need a small proof of concept, we can loop over active deferred tasks ourselves:
 
 ```php
-while($runner->hasPendingTasks()) {
-	$runner->tick();
+/** @var GT\Promise\Deferred[] $deferredList */
+while($deferredList) {
+	foreach($deferredList as $index => $deferred) {
+		foreach($deferred->getProcessList() as $process) {
+			$process();
+		}
+
+		if(!$deferred->isActive()) {
+			unset($deferredList[$index]);
+		}
+	}
 }
 ```
 
-For production use, consider using a solution built for looping PHP. [PHP.GT/async][gt-async] is the complementary library for handling asynchronous looping, which is built to coordinate these tasks efficiently in real-world PHP environments.
+The important part is simple:
 
-To set up an example loop using PHP.GT/async, create a new Timer...
+- read each deferred's process list
+- call each process callback
+- stop tracking the deferred when `isActive()` becomes `false`
 
-```php
-use Gt\Async\PeriodicTimer;
+## Using PHP.GT/Async
 
-$timer = new PeriodicTimer(0.1, true);
-$timer->addCallback(function() {
-	echo ".";
-});
-```
-
-...attach the Timer and your Deferred to the Loop...
+For real applications, you will usually want a dedicated loop implementation. Within PHP.GT, that role is handled by [PHP.GT/Async][gt-async].
 
 ```php
 use Gt\Async\Loop;
+use Gt\Async\PeriodicTimer;
 
+$timer = new PeriodicTimer(0.1, true);
 $loop = new Loop();
 $loop->addTimer($timer);
 
-/** @var GT\Promise\Deferred $deferred This is the Deferred object you created. **/
-
+/** @var GT\Promise\Deferred $deferred */
 $loop->addDeferredToTimer($deferred);
-```
-
-...and once everything is completed, you can run the loop, and everything will run asynchronously as the timer ticks:
-
-```php
 $loop->run();
 ```
 
-***
+This keeps Promise focused on representing work and results, while Async focuses on scheduling.
 
-For a complex real-world codebase that heavily uses Async and Promises, please see [PHP.GT/Fetch][gt-fetch], a non-blocking HTTP client that replicates the web standard Fetch protocol in PHP.
+## Inside WebEngine
+
+When Promise is used inside a wider PHP.GT application, it is usually through a higher-level package that already knows how to schedule its own deferred work. This repository still remains a standalone package, so the examples in this guide stay at that lower level.
 
 [gt-async]: https://www.php.gt/async
-[gt-fetch]: https://www.php.gt/fetch

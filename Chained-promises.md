@@ -1,75 +1,100 @@
-The promise methods `then()`, `catch()` and `finally()` are used to execute functionality **in the future**, once the promise is resolved. The callback passed to `then()` will execute when the promise successfully completes its work, `catch()` will execute if there was an error, and `finally()` will execute whether or not there was success or failure.
+Once a promise exists, we usually build a chain of callbacks around it.
 
-An obvious example of when a promise can be used to defer work is in asynchronous HTTP calls, such as in the [Fetch implementation][fetch].
+## The chain methods
 
-Example:
+- `then()` runs when the promise resolves.
+- `catch()` runs when the promise rejects.
+- `finally()` runs in either case.
 
-```php
-// Make an HTTP request to example.com and when it returns a response, 
-// pass it to the `then` function: 
-$http->fetch("https://example.com/json")->then(function(Response $response) {
-	if(!$response->ok) {
-		die("There was an issue! Error code $response->code");
-	}
+This implementation keeps returning the same promise instance throughout the chain. This is slightly different to how Promises within the browser context are handled - the chaining behaviour still works, but it is implemented by mutating the promise's internal chain rather than allocating a new promise object on every call.
 
-	echo "Response received with HTTP status code $response->code!";
-});
-```
+## Forwarding values
 
-In the example above, the `Response` object will be passed to the `then()` function as soon as it resolves. _Fetch_ is a good example of chained promises, because even though the `Response` object has resolved, the body of the response may still be downloading, so it's the job of the callback to return a _new Promise_ that resolves with the correct type of data. This is how fetch works - see the [MDN documentation page][fetch-mdn] for making a basic request.
-
-Let's assume that the response type we want is a `JsonObject`. In our initial promise callback we can return a new promise that resolves with the correct data type. This is built in to the PHP.GT/Fetch functionality:
-
-```php
-$http->fetch("https://example.com/json")->then(function(Response $response) {
-	if(!$response->ok) {
-		die("There was an issue! Error code $response->code");
-	}
-
-	return $response->json();
-})->then(function(JsonObject $json) {
-	echo "Received JSON object with " . count($json->getArray("results")) . " results!";
-});
-```
-
-In the example above, we have introduced promise chaining: there are two `then` functions where the first resolves with a `Response` and the second resolves with a `JsonObject`, because the first callback returns with a new promise. Calling `Response::json()` will return a new promise, but any promise can be returned.
-
-It's also possible to return a static value directly from a `then` callback. Because PHP function parameters can be type-hinted, only the function that has the correct type hint for the resolved value will be called.
-
-Here's an example of promise chaining with type safety:
+If a `then()` callback returns a scalar or object, that value becomes the input to the next compatible `then()` callback.
 
 ```php
 $promise
 	->then(function(string $value) {
-		// Returns an int, so the next int-resolving then function will execute.
-		return 123;
-	})
-	->then(function(int $number) {
-		// Returns a string, so the float-resolving function will be skipped.
-		return $number . "-handled";
-	})
-	->then(function(float $number) {
-		// This function will never execute, because no previous then functions in the chain resolve with a float.
-		echo "Float handler: $number\n";
+		return strtoupper($value);
 	})
 	->then(function(string $value) {
-		// This function is called due to an earlier function in the chain returning a string,
-		// but it doesn't return anything itself so ends the chain.
-		echo "Final string: $value\n";
-	})
-	->then(function(string $value) {
-		// This function will never execute, because the previously called function in the chain has a null/void return.
-		echo "Another string: $value\n";
-	};
+		echo $value, PHP_EOL;
+	});
 ```
 
-Two features are shown in this example: 1) only the correct matching function in the chain will execute according to the function's parameter type, and 2) returning nothing, or null, will terminate the chain so no future `then` functions execute.
+If a callback returns `null`, the current chain stops there.
 
-Note that there isn't any benefit to using promises in the above example, because none of the code executes asynchronously, but the concept of promise chaining is easily explained when working with static values like this.
+## Returning another promise
 
-***
+If a `then()`, `catch()`, or `finally()` callback returns another `PromiseInterface`, the chain waits for that promise to settle and continues with its resolved value or rejection.
 
-Working with promises is only useful when done asynchronously, and to do that requires an [[async event loop]].
+```php
+$promise
+	->then(function(int $userId) use ($api) {
+		return $api->loadUser($userId);
+	})
+	->then(function(User $user) {
+		echo $user->name, PHP_EOL;
+	});
+```
 
-[fetch]: https://www.php.gt/fetch
-[fetch-mdn]: https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#examples
+This is the correct way to combine asynchronous steps. We should not resolve a promise directly with another promise. If `resolve()` receives a `PromiseInterface`, the package rejects with `PromiseResolvedWithAnotherPromiseException`.
+
+## Typed callbacks
+
+This package uses PHP parameter types when deciding which callback should run next.
+
+```php
+$promise
+	->then(function(string $value) {
+		return 42;
+	})
+	->then(function(float $number) {
+		echo "This will be skipped, because a float is never returned", PHP_EOL;
+	})
+	->then(function(int $number) {
+		echo $number, PHP_EOL;
+	});
+```
+
+The `float` handler is skipped because the resolved value is an `int`. The `int` handler then receives the value.
+
+The same idea applies to `catch()` callbacks, which means we can target specific exception types:
+
+```php
+$promise
+	->catch(function(ValueError $error) {
+		echo "Value error: ", $error->getMessage(), PHP_EOL;
+	})
+	->catch(function(ArithmeticError $error) {
+		echo "Arithmetic error: ", $error->getMessage(), PHP_EOL;
+	});
+```
+
+If no matching `catch()` handles a rejection, the exception bubbles out to the main thread.
+
+If a matching `catch()` returns a value, the chain becomes resolved again and later `then()` callbacks can continue:
+
+```php
+$promise
+	->catch(function(RuntimeException $error) {
+		return "Fallback value";
+	})
+	->then(function(string $value) {
+		echo $value, PHP_EOL;
+	});
+```
+
+## `finally()` behaviour
+
+`finally()` receives the resolved value or rejected reason, and always runs after the promise settles.
+
+- If it returns a scalar, the original resolution or rejection still continues.
+- If it returns another promise, the chain waits for that promise.
+- If it throws, the thrown exception leaves the chain.
+
+Use `finally()` for cleanup, logging, or state updates that should happen regardless of success or failure.
+
+---
+
+To make all of this work, we need an [[Async event loop]].

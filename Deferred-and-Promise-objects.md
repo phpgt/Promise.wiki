@@ -1,46 +1,85 @@
-This library separates responsibility between `Deferred` and `Promise` objects:
+This package keeps asynchronous work and asynchronous results separate:
 
-- The `Deferred` handles how and when a task runs.
-- The `Promise` represents the result of that task and is returned immediately.
+- `Deferred` manages the work.
+- `Promise` represents the eventual outcome.
 
-To integrate this model into a class:
+That separation is the main idea to keep in mind while reading the rest of the API.
 
-```php
-class Example {
-	private Deferred $deferred;
+## `Deferred`
 
-	public function doTheTask():Promise {
-		$this->deferred = new Deferred(fn() => $this->processFunction());
-		return $this->deferred->getPromise();
-	}
+A `Deferred` is the object we control directly. It has three main responsibilities:
 
-	private function processFunction():void {
-		if($this->isThereMoreWorkToDo()) {
-			$this->doMoreWork();
-		}
-		else {
-			$this->deferred->resolve($this->getFinalValue());
-		}
-	}
+- Store one or more process callbacks.
+- Expose a `Promise` through `getPromise()`.
+- Settle that promise later with `resolve()` or `reject()`.
 
-	private function isThereMoreWorkToDo():bool { /* ... */ }
-	private function doMoreWork():void { /* ... */ }
-	private function getFinalValue() { /* ... */ }
-}
-```
-
-This can then be consumed like this:
+The process list is available through `getProcessList()`, and `isActive()` tells us whether the deferred task still has work left to do.
 
 ```php
-$example = new Example();
-$example->doTheTask()
-->then(function($finalValue) {
-	echo "Final value: ", $finalValue;
+use GT\Promise\Deferred;
+
+$deferred = new Deferred();
+$deferred->addProcess(function() use ($deferred) {
+	$deferred->resolve("Done");
 });
 ```
 
-The caller doesn’t need to know anything about `Deferred` or `Promise`; it just uses a public method that returns a `PromiseInterface`.
+Concrete `Deferred` objects also provide `onComplete()`, which can be useful when you want to run local cleanup code after the deferred finishes. That helper is available on the class itself rather than on `DeferredInterface`.
 
-***
+## `Promise`
 
-Multiple `then`, `catch`, and `finally` functions can be chained together. Learn about how this works in [[chained promises]].
+A `Promise` is what we return to the caller. It exposes:
+
+- `then()` for resolved values
+- `catch()` for rejections
+- `finally()` for code that should run in either case
+- `getState()` to inspect whether the promise is `PENDING`, `RESOLVED`, or `REJECTED`
+
+The promise does not know how to do the work itself. It only reacts when the paired deferred settles it.
+
+## Returning promises from your own classes
+
+This is the usual pattern when building on top of this package:
+
+```php
+use GT\Promise\Deferred;
+use GT\Promise\PromiseInterface;
+
+class ExampleJob {
+	private Deferred $deferred;
+	private array $items;
+
+	public function __construct(array $items) {
+		$this->items = $items;
+	}
+
+	public function start():PromiseInterface {
+		$this->deferred = new Deferred(fn() => $this->tick());
+		return $this->deferred->getPromise();
+	}
+
+	private function tick():void {
+		if($this->items) {
+			array_shift($this->items);
+			return;
+		}
+
+		$this->deferred->resolve("All items processed");
+	}
+}
+```
+
+The calling code only needs the promise:
+
+```php
+$job = new ExampleJob(["a", "b", "c"]);
+$job->start()->then(function(string $message) {
+	echo $message, PHP_EOL;
+});
+```
+
+The event loop, runner, or timer that calls `tick()` can stay elsewhere in the application.
+
+---
+
+Next: [[Chained promises]].
